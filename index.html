@@ -387,22 +387,26 @@
       });
     }
 
-    // === 書籍內部 CSS ===
+    // === 書籍內部 CSS（引入思源宋體並修正直排破折號方向） ===
     function buildBookCSS() {
       const t = THEMES[state.themeIdx];
       return `
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600&display=swap');
         @namespace epub "http://www.idpf.org/2007/ops";
         html, body {
           writing-mode: vertical-rl !important;
           -webkit-writing-mode: vertical-rl !important;
-          text-orientation: mixed;
-          font-feature-settings: "vert" 1;
+          text-orientation: mixed !important;
+          -webkit-text-orientation: mixed !important;
           font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "PingFang TC", serif !important;
           font-size: ${state.fontSize}px !important;
           line-height: 1.9 !important;
           letter-spacing: 0.04em !important;
           background-color: ${t.bg} !important;
           color: ${t.fg} !important;
+        }
+        p, div, span, li, blockquote, h1, h2, h3, h4, h5, h6 {
+          text-orientation: mixed !important;
         }
         p {
           text-align: justify;
@@ -450,7 +454,6 @@
 
     function handleKeydown(e) {
       if (!state.view) return;
-      // 避免使用者正在操作下拉選單時攔截方向鍵
       if (document.activeElement === chapterSelect) return;
 
       if (e.key === 'ArrowLeft' || e.key === ' ' || e.key === 'PageDown') {
@@ -464,6 +467,20 @@
       }
     }
     window.addEventListener('keydown', handleKeydown);
+
+    // 修正台灣 EPUB 常見的橫向繪圖字元破折號（─ / ━ / －－ -> —）
+    function fixVerticalPunctuation(doc) {
+      if (!doc?.body) return;
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (/[─━]|－－/.test(node.nodeValue)) {
+          node.nodeValue = node.nodeValue
+            .replace(/[─━]/g, '—')
+            .replace(/－{2,}/g, (m) => '—'.repeat(m.length));
+        }
+      }
+    }
 
     function attachDocEvents(doc) {
       doc.addEventListener('keydown', handleKeydown);
@@ -523,7 +540,6 @@
           const label = item.label?.trim() || '未命名章節';
           const href = item.href || '';
 
-          // 1. 加入頂部下拉選單
           if (href) {
             const opt = document.createElement('option');
             opt.value = href;
@@ -531,7 +547,6 @@
             chapterSelect.appendChild(opt);
           }
 
-          // 2. 加入右側目錄抽屜
           const div = document.createElement('div');
           div.className = 'toc-item';
           div.dataset.href = href;
@@ -555,13 +570,11 @@
       const href = tocItem?.href;
       if (!href) return;
 
-      // 同步下拉選單
       const hasExact = Array.from(chapterSelect.options).some(o => o.value === href);
       if (hasExact) {
         chapterSelect.value = href;
       }
 
-      // 同步側欄高亮
       tocList.querySelectorAll('.toc-item').forEach((el) => {
         el.classList.toggle('current', el.dataset.href === href);
       });
@@ -578,6 +591,7 @@
       state.bookKey = `epub_cfi_${bookName}`;
 
       view.addEventListener('load', (e) => {
+        fixVerticalPunctuation(e.detail.doc);
         attachDocEvents(e.detail.doc);
       });
 
@@ -619,7 +633,6 @@
       if (href && state.view) {
         state.view.goTo(href);
       }
-      // 選完立即失焦，讓方向鍵維持翻頁功能
       chapterSelect.blur();
     });
 
