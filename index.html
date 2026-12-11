@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>我的中文直排 EPUB 閱讀器</title>
+  <style>
+    :root {
+      --bg: #f6f1e7;
+      --fg: #2b2623;
+      --bar-bg: rgba(246, 241, 231, 0.94);
+      --border: rgba(43, 38, 35, 0.14);
+      --accent: #8b5a2b;
+      --active-bg: rgba(139, 90, 43, 0.12);
+    }
+    [data-theme="light"] {
+      --bg: #ffffff;
+      --fg: #1f1f1f;
+      --bar-bg: rgba(255, 255, 255, 0.94);
+      --border: rgba(0, 0, 0, 0.12);
+      --accent: #2563eb;
+      --active-bg: rgba(37, 99, 235, 0.1);
+    }
+    [data-theme="dark"] {
+      --bg: #18181a;
+      --fg: #d8d5cf;
+      --bar-bg: rgba(24, 24, 26, 0.94);
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #d4a373;
+      --active-bg: rgba(212, 163, 115, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+      user-select: none;
+    }
+
+    /* 頂部工具列 */
+    #topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 52px;
+      background: var(--bar-bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      z-index: 30;
+      backdrop-filter: blur(8px);
+      transition: transform 0.2s ease;
+    }
+    #topbar.hidden { transform: translateY(-100%); }
+
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .group-left { flex: 1; }
+
+    button, .file-btn {
+      background: transparent;
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    button:hover, .file-btn:hover { background: var(--border); }
+    button.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    #file-input { display: none; }
+
+    #book-title {
+      font-size: 14px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 18vw;
+      flex-shrink: 1;
+    }
+
+    /* 章節選擇下拉欄位 */
+    #chapter-select {
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: inherit;
+      max-width: 260px;
+      min-width: 120px;
+      flex: 1;
+      cursor: pointer;
+      outline: none;
+      text-overflow: ellipsis;
+    }
+    #chapter-select:focus {
+      border-color: var(--accent);
+    }
+    #chapter-select:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* 主閱讀容器 */
+    #reader-wrap {
+      position: fixed;
+      inset: 52px 0 34px 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: var(--bg);
+      transition: inset 0.2s ease;
+    }
+    body.immersive #reader-wrap { inset: 0 0 28px 0; }
+
+    #viewer-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transition: max-width 0.2s ease;
+    }
+    #viewer-container.single-page {
+      max-width: 680px;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+    #viewer-container.double-page {
+      max-width: 1320px;
+    }
+
+    foliate-view {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 空白歡迎畫面 */
+    #welcome {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      padding: 24px;
+      z-index: 10;
+    }
+    #welcome.hidden { display: none; }
+    #welcome h1 { font-size: 22px; font-weight: 600; }
+    #welcome p { font-size: 14px; opacity: 0.75; line-height: 1.7; max-width: 420px; }
+    #welcome .big-btn {
+      padding: 12px 24px;
+      font-size: 15px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* 底部頁碼進度列 */
+    #footer {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 30px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      opacity: 0.75;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      z-index: 20;
+    }
+    #chapter-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 60vw;
+    }
+
+    /* 目錄側欄 */
+    #toc-drawer {
+      position: fixed;
+      top: 52px; bottom: 0; right: 0;
+      width: min(320px, 82vw);
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      z-index: 40;
+      transform: translateX(100%);
+      transition: transform 0.22s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    #toc-drawer.open { transform: translateX(0); }
+    #toc-header {
+      padding: 12px 16px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #toc-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+    .toc-item {
+      padding: 10px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+    }
+    .toc-item:hover { background: var(--border); }
+    .toc-item.current {
+      background: var(--active-bg);
+      border-left-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* 電腦版左右隱形翻頁區 */
+    .nav-zone {
+      position: fixed;
+      top: 52px; bottom: 30px;
+      width: 44px;
+      z-index: 15;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      color: var(--fg);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .nav-zone:hover { opacity: 0.5; }
+    #zone-next { left: 0; }
+    #zone-prev { right: 0; }
+
+    @media (max-width: 768px) {
+      #book-title { display: none; }
+      #btn-layout { display: none; }
+      .nav-zone { display: none; }
+      #chapter-select { max-width: 42vw; min-width: 90px; }
+      #viewer-container.single-page,
+      #viewer-container.double-page { max-width: 100%; border: none; }
+    }
+  </style>
+</head>
+<body data-theme="sepia">
+
+  <header id="topbar">
+    <div class="group group-left">
+      <label class="file-btn" for="file-input">📂 開啟</label>
+      <input id="file-input" type="file" accept=".epub,application/epub+zip" />
+      <span id="book-title">尚未載入書籍</span>
+      <select id="chapter-select" aria-label="選擇章節" disabled>
+        <option value="">選擇章節...</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <button id="btn-layout" title="切換單頁或雙頁寬幅">單頁</button>
+      <button id="btn-font-dec" title="縮小字體">A-</button>
+      <button id="btn-font-inc" title="放大字體">A+</button>
+      <button id="btn-theme" title="切換底色">米白</button>
+      <button id="btn-toc">目錄</button>
+    </div>
+  </header>
+
+  <main id="reader-wrap">
+    <div id="viewer-container" class="single-page">
+      <div id="welcome">
+        <h1>中文直排 EPUB 閱讀器</h1>
+        <p>
+          嚴格分頁、零行數重疊。<br />
+          電腦按 <b>←</b> 下一頁、<b>→</b> 上一頁；手機點左側下一頁、點中間開關選單。<br />
+          書籍僅儲存於你的瀏覽器本機，不會上傳任何伺服器。
+        </p>
+        <label class="big-btn" for="file-input">選擇本機 .epub 檔案</label>
+      </div>
+    </div>
+  </main>
+
+  <!-- 電腦版左右翻頁熱區 -->
+  <div id="zone-next" class="nav-zone" title="下一頁 (←)">‹</div>
+  <div id="zone-prev" class="nav-zone" title="上一頁 (→)">›</div>
+
+  <footer id="footer">
+    <span id="chapter-name">準備就緒</span>
+    <span id="page-progress">--</span>
+  </footer>
+
+  <aside id="toc-drawer">
+    <div id="toc-header">
+      <span>書籍目錄</span>
+      <button id="btn-toc-close">✕</button>
+    </div>
+    <div id="toc-list"></div>
+  </aside>
+
+  <script type="module">
+    import 'https://cdn.jsdelivr.net/npm/foliate-js@1.0.1/view.js';
+
+    const THEMES = [
+      { id: 'sepia', name: '米白', bg: '#f6f1e7', fg: '#2b2623' },
+      { id: 'light', name: '純白', bg: '#ffffff', fg: '#1f1f1f' },
+      { id: 'dark',  name: '夜間', bg: '#18181a', fg: '#d8d5cf' },
+    ];
+
+    const state = {
+      fontSize: Number(localStorage.getItem('epub_fontSize')) || 20,
+      themeIdx: Number(localStorage.getItem('epub_themeIdx')) || 0,
+      layout: localStorage.getItem('epub_layout') || 'single',
+      bookKey: null,
+      view: null,
+    };
+
+    const container = document.getElementById('viewer-container');
+    const welcome = document.getElementById('welcome');
+    const fileInput = document.getElementById('file-input');
+    const titleEl = document.getElementById('book-title');
+    const chapterSelect = document.getElementById('chapter-select');
+    const chapterEl = document.getElementById('chapter-name');
+    const progressEl = document.getElementById('page-progress');
+    const topbar = document.getElementById('topbar');
+    const tocDrawer = document.getElementById('toc-drawer');
+    const tocList = document.getElementById('toc-list');
+    const btnLayout = document.getElementById('btn-layout');
+    const btnTheme = document.getElementById('btn-theme');
+
+    // === IndexedDB：記住最後一本書 ===
+    const DB_NAME = 'MyVerticalEpubDB';
+    const STORE_NAME = 'books';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveLastBook(file) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put({ name: file.name, blob: file }, 'lastBook');
+        tx.oncomplete = resolve;
+        tx.onerror = reject;
+      });
+    }
+
+    async function loadLastBook() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get('lastBook');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = reject;
+      });
+    }
+
+    // === 書籍內部 CSS ===
+    function buildBookCSS() {
+      const t = THEMES[state.themeIdx];
+      return `
+        @namespace epub "http://www.idpf.org/2007/ops";
+        html, body {
+          writing-mode: vertical-rl !important;
+          -webkit-writing-mode: vertical-rl !important;
+          text-orientation: mixed;
+          font-feature-settings: "vert" 1;
+          font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "PingFang TC", serif !important;
+          font-size: ${state.fontSize}px !important;
+          line-height: 1.9 !important;
+          letter-spacing: 0.04em !important;
+          background-color: ${t.bg} !important;
+          color: ${t.fg} !important;
+        }
+        p {
+          text-align: justify;
+          margin-left: 0.6em;
+        }
+        img, svg {
+          max-height: 88vh !important;
+          max-width: 88vw !important;
+          object-fit: contain;
+        }
+      `;
+    }
+
+    // === 套用外觀與版面 ===
+    function applyUI() {
+      const t = THEMES[state.themeIdx];
+      document.body.dataset.theme = t.id;
+      btnTheme.textContent = t.name;
+
+      const isDouble = state.layout === 'double';
+      btnLayout.textContent = isDouble ? '雙頁寬幅' : '單頁';
+      btnLayout.classList.toggle('active', isDouble);
+      container.classList.toggle('double-page', isDouble);
+      container.classList.toggle('single-page', !isDouble);
+
+      if (state.view?.renderer) {
+        const r = state.view.renderer;
+        r.setAttribute('flow', 'paginated');
+        r.setAttribute('max-column-count', '1');
+        r.setAttribute('margin', window.innerWidth <= 768 ? '20px' : '36px');
+        r.setAttribute('gap', '4%');
+        r.setAttribute('max-inline-size', '900px');
+        r.setAttribute('max-block-size', isDouble ? '1280px' : '640px');
+        r.setStyles(buildBookCSS());
+      }
+
+      localStorage.setItem('epub_fontSize', state.fontSize);
+      localStorage.setItem('epub_themeIdx', state.themeIdx);
+      localStorage.setItem('epub_layout', state.layout);
+    }
+
+    // === 翻頁控制（直排右翻） ===
+    function nextPage() { state.view?.next(); }
+    function prevPage() { state.view?.prev(); }
+
+    function handleKeydown(e) {
+      if (!state.view) return;
+      // 避免使用者正在操作下拉選單時攔截方向鍵
+      if (document.activeElement === chapterSelect) return;
+
+      if (e.key === 'ArrowLeft' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        nextPage();
+      } else if (e.key === 'ArrowRight' || e.key === 'PageUp') {
+        e.preventDefault();
+        prevPage();
+      } else if (e.key === 'Escape') {
+        tocDrawer.classList.remove('open');
+      }
+    }
+    window.addEventListener('keydown', handleKeydown);
+
+    function attachDocEvents(doc) {
+      doc.addEventListener('keydown', handleKeydown);
+
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      doc.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        touchStartX = e.touches[0].screenX;
+        touchStartY = e.touches[0].screenY;
+      }, { passive: true });
+
+      doc.addEventListener('touchend', (e) => {
+        if (e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].screenX - touchStartX;
+        const dy = e.changedTouches[0].screenY - touchStartY;
+
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+          if (dx > 0) nextPage();
+          else prevPage();
+          return;
+        }
+
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+          const ratio = e.changedTouches[0].clientX / window.innerWidth;
+          if (ratio < 0.35) nextPage();
+          else if (ratio > 0.65) prevPage();
+          else toggleImmersive();
+        }
+      }, { passive: true });
+    }
+
+    function toggleImmersive() {
+      topbar.classList.toggle('hidden');
+      document.body.classList.toggle('immersive');
+    }
+
+    // === 渲染章節下拉選單與側欄目錄 ===
+    function populateChapters(items) {
+      tocList.innerHTML = '';
+      chapterSelect.innerHTML = '';
+
+      if (!items?.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '本書無章節目錄';
+        chapterSelect.appendChild(opt);
+        chapterSelect.disabled = true;
+        return;
+      }
+
+      chapterSelect.disabled = false;
+
+      const walk = (list, depth = 0) => {
+        for (const item of list) {
+          const label = item.label?.trim() || '未命名章節';
+          const href = item.href || '';
+
+          // 1. 加入頂部下拉選單
+          if (href) {
+            const opt = document.createElement('option');
+            opt.value = href;
+            opt.textContent = `${' '.repeat(depth)}${depth > 0 ? '└ ' : ''}${label}`;
+            chapterSelect.appendChild(opt);
+          }
+
+          // 2. 加入右側目錄抽屜
+          const div = document.createElement('div');
+          div.className = 'toc-item';
+          div.dataset.href = href;
+          div.style.paddingLeft = `${16 + depth * 16}px`;
+          div.textContent = label;
+          div.addEventListener('click', () => {
+            if (href) state.view.goTo(href);
+            tocDrawer.classList.remove('open');
+          });
+          tocList.appendChild(div);
+
+          if (item.subitems?.length) walk(item.subitems, depth + 1);
+        }
+      };
+
+      walk(items);
+    }
+
+    // 同步目前章節到下拉選單與側欄
+    function syncActiveChapter(tocItem) {
+      const href = tocItem?.href;
+      if (!href) return;
+
+      // 同步下拉選單
+      const hasExact = Array.from(chapterSelect.options).some(o => o.value === href);
+      if (hasExact) {
+        chapterSelect.value = href;
+      }
+
+      // 同步側欄高亮
+      tocList.querySelectorAll('.toc-item').forEach((el) => {
+        el.classList.toggle('current', el.dataset.href === href);
+      });
+    }
+
+    // === 開啟 EPUB ===
+    async function openBook(file, bookName) {
+      welcome.classList.add('hidden');
+      if (state.view) state.view.remove();
+
+      const view = document.createElement('foliate-view');
+      container.appendChild(view);
+      state.view = view;
+      state.bookKey = `epub_cfi_${bookName}`;
+
+      view.addEventListener('load', (e) => {
+        attachDocEvents(e.detail.doc);
+      });
+
+      view.addEventListener('relocate', (e) => {
+        const { cfi, fraction, tocItem, location } = e.detail;
+        if (cfi) localStorage.setItem(state.bookKey, cfi);
+        chapterEl.textContent = tocItem?.label?.trim() || bookName;
+        syncActiveChapter(tocItem);
+
+        const pct = Math.round((fraction || 0) * 100);
+        if (location?.total) {
+          progressEl.textContent = `全書第 ${location.current + 1} / ${location.total} 頁（${pct}%）`;
+        } else {
+          progressEl.textContent = `${pct}%`;
+        }
+      });
+
+      await view.open(file);
+      applyUI();
+
+      titleEl.textContent = view.book?.metadata?.title || bookName;
+      populateChapters(view.book?.toc);
+
+      const savedCfi = localStorage.getItem(state.bookKey);
+      await view.init({ lastLocation: savedCfi || undefined });
+    }
+
+    // === 事件監聽 ===
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      await saveLastBook(file);
+      await openBook(file, file.name);
+      fileInput.value = '';
+    });
+
+    chapterSelect.addEventListener('change', (e) => {
+      const href = e.target.value;
+      if (href && state.view) {
+        state.view.goTo(href);
+      }
+      // 選完立即失焦，讓方向鍵維持翻頁功能
+      chapterSelect.blur();
+    });
+
+    btnLayout.addEventListener('click', () => {
+      state.layout = state.layout === 'single' ? 'double' : 'single';
+      applyUI();
+    });
+
+    document.getElementById('btn-font-inc').addEventListener('click', () => {
+      state.fontSize = Math.min(34, state.fontSize + 2);
+      applyUI();
+    });
+
+    document.getElementById('btn-font-dec').addEventListener('click', () => {
+      state.fontSize = Math.max(14, state.fontSize - 2);
+      applyUI();
+    });
+
+    btnTheme.addEventListener('click', () => {
+      state.themeIdx = (state.themeIdx + 1) % THEMES.length;
+      applyUI();
+    });
+
+    document.getElementById('btn-toc').addEventListener('click', () => tocDrawer.classList.toggle('open'));
+    document.getElementById('btn-toc-close').addEventListener('click', () => tocDrawer.classList.remove('open'));
+    document.getElementById('zone-next').addEventListener('click', nextPage);
+    document.getElementById('zone-prev').addEventListener('click', prevPage);
+
+    window.addEventListener('resize', () => applyUI());
+
+    // === 初始化 ===
+    applyUI();
+    loadLastBook().then((saved) => {
+      if (saved?.blob) {
+        const file = new File([saved.blob], saved.name, { type: 'application/epub+zip' });
+        openBook(file, saved.name).catch(() => {});
+      }
+    });
+  </script>
+</body>
+</html>
