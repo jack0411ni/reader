@@ -35,6 +35,7 @@
       height: 100%;
       width: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
       background: var(--bg);
       color: var(--fg);
       font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
@@ -130,6 +131,8 @@
       align-items: center;
       background: var(--bg);
       transition: inset 0.2s ease;
+      touch-action: none;
+      overscroll-behavior: none;
     }
     body.immersive #reader-wrap { inset: 0 0 28px 0; }
 
@@ -138,6 +141,7 @@
       height: 100%;
       position: relative;
       transition: max-width 0.2s ease;
+      touch-action: none;
     }
     #viewer-container.single-page {
       max-width: 680px;
@@ -152,6 +156,7 @@
       display: block;
       width: 100%;
       height: 100%;
+      touch-action: none;
     }
 
     /* 空白歡迎畫面 */
@@ -299,7 +304,7 @@
         <h1>中文直排 EPUB 閱讀器</h1>
         <p>
           嚴格分頁、零行數重疊。<br />
-          電腦按 <b>←</b> 下一頁、<b>→</b> 上一頁；手機點左側下一頁、點中間開關選單。<br />
+          電腦按 <b>←</b> 下一頁、<b>→</b> 上一頁；手機往右滑或點左側下一頁、點中間開關選單。<br />
           書籍僅儲存於你的瀏覽器本機，不會上傳任何伺服器。
         </p>
         <label class="big-btn" for="file-input">選擇本機 .epub 檔案</label>
@@ -387,7 +392,19 @@
       });
     }
 
-    // === 書籍內部 CSS（引入思源宋體並修正直排破折號方向） ===
+    // === 鎖定 foliate-paginator 底層原生上下捲動 ===
+    function lockPaginatorTouchScroll() {
+      const sr = state.view?.renderer?.shadowRoot;
+      if (!sr) return;
+      const paginatorContainer = sr.getElementById('container');
+      if (paginatorContainer) {
+        paginatorContainer.style.overflow = 'hidden';
+        paginatorContainer.style.touchAction = 'none';
+        paginatorContainer.style.overscrollBehavior = 'none';
+      }
+    }
+
+    // === 書籍內部 CSS（引入思源宋體、修正直排破折號、停用原生觸控捲動） ===
     function buildBookCSS() {
       const t = THEMES[state.themeIdx];
       return `
@@ -398,6 +415,8 @@
           -webkit-writing-mode: vertical-rl !important;
           text-orientation: mixed !important;
           -webkit-text-orientation: mixed !important;
+          touch-action: none !important;
+          overscroll-behavior: none !important;
           font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "PingFang TC", serif !important;
           font-size: ${state.fontSize}px !important;
           line-height: 1.9 !important;
@@ -441,6 +460,7 @@
         r.setAttribute('max-inline-size', '900px');
         r.setAttribute('max-block-size', isDouble ? '1280px' : '640px');
         r.setStyles(buildBookCSS());
+        lockPaginatorTouchScroll();
       }
 
       localStorage.setItem('epub_fontSize', state.fontSize);
@@ -487,26 +507,39 @@
 
       let touchStartX = 0;
       let touchStartY = 0;
+      let touchStartTime = 0;
 
       doc.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) return;
         touchStartX = e.touches[0].screenX;
         touchStartY = e.touches[0].screenY;
+        touchStartTime = Date.now();
       }, { passive: true });
+
+      // 阻止單指上下滑動觸發瀏覽器原生捲動
+      doc.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
 
       doc.addEventListener('touchend', (e) => {
         if (e.changedTouches.length !== 1) return;
         const dx = e.changedTouches[0].screenX - touchStartX;
         const dy = e.changedTouches[0].screenY - touchStartY;
+        const dt = Date.now() - touchStartTime;
 
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+        // 水平左右滑動翻頁（往右滑 = 下一頁，往左滑 = 上一頁）
+        if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           if (dx > 0) nextPage();
           else prevPage();
           return;
         }
 
-        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-          const ratio = e.changedTouches[0].clientX / window.innerWidth;
+        // 輕點分區（左 35% 下一頁，右 35% 上一頁，中間開關選單）
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 350) {
+          const viewWidth = doc.documentElement.clientWidth || window.innerWidth;
+          const ratio = e.changedTouches[0].clientX / viewWidth;
           if (ratio < 0.35) nextPage();
           else if (ratio > 0.65) prevPage();
           else toggleImmersive();
@@ -591,6 +624,7 @@
       state.bookKey = `epub_cfi_${bookName}`;
 
       view.addEventListener('load', (e) => {
+        lockPaginatorTouchScroll();
         fixVerticalPunctuation(e.detail.doc);
         attachDocEvents(e.detail.doc);
       });
@@ -617,6 +651,7 @@
 
       const savedCfi = localStorage.getItem(state.bookKey);
       await view.init({ lastLocation: savedCfi || undefined });
+      lockPaginatorTouchScroll();
     }
 
     // === 事件監聽 ===
