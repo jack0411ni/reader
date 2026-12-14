@@ -8,6 +8,7 @@
     :root {
       --bg: #f6f1e7;
       --fg: #2b2623;
+      --panel-bg: #fbf8f1;
       --bar-bg: rgba(246, 241, 231, 0.95);
       --border: rgba(43, 38, 35, 0.14);
       --accent: #8b5a2b;
@@ -16,6 +17,7 @@
     [data-theme="light"] {
       --bg: #ffffff;
       --fg: #1f1f1f;
+      --panel-bg: #ffffff;
       --bar-bg: rgba(255, 255, 255, 0.95);
       --border: rgba(0, 0, 0, 0.12);
       --accent: #2563eb;
@@ -24,6 +26,7 @@
     [data-theme="dark"] {
       --bg: #18181a;
       --fg: #d8d5cf;
+      --panel-bg: #222226;
       --bar-bg: rgba(24, 24, 26, 0.95);
       --border: rgba(255, 255, 255, 0.14);
       --accent: #d4a373;
@@ -80,6 +83,9 @@
       white-space: nowrap;
       transition: background 0.15s;
       flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     button:hover, .file-btn:hover { background: var(--border); }
     button.active {
@@ -87,7 +93,12 @@
       color: #fff;
       border-color: var(--accent);
     }
-    #file-input { display: none; }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    #file-input, #font-file-input { display: none; }
 
     #book-title {
       font-size: 14px;
@@ -95,9 +106,21 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 16vw;
+      max-width: 18vw;
       flex-shrink: 1;
     }
+
+    /* 同步狀態小圓點 */
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #9ca3af;
+      display: inline-block;
+    }
+    .sync-dot.ok { background: #22c55e; }
+    .sync-dot.busy { background: #f59e0b; }
+    .sync-dot.err { background: #ef4444; }
 
     /* 章節選擇下拉欄位 */
     #chapter-select {
@@ -108,7 +131,7 @@
       padding: 6px 8px;
       font-size: 13px;
       font-family: inherit;
-      max-width: 240px;
+      max-width: 260px;
       min-width: 100px;
       flex: 1;
       cursor: pointer;
@@ -153,7 +176,7 @@
       touch-action: none;
     }
 
-    /* 全畫面透明觸控層（徹底解決手機左右滑動失靈） */
+    /* 全畫面透明觸控層 */
     #touch-overlay {
       position: absolute;
       inset: 0;
@@ -218,7 +241,7 @@
       bottom: 48px;
       left: 50%;
       transform: translateX(-50%) translateY(16px);
-      background: rgba(28, 25, 23, 0.88);
+      background: rgba(28, 25, 23, 0.9);
       color: #fff;
       padding: 8px 16px;
       border-radius: 20px;
@@ -226,7 +249,7 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
-      z-index: 60;
+      z-index: 80;
       white-space: nowrap;
     }
     #toast.show {
@@ -234,12 +257,12 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* 右側抽屜（目錄 + 書籤雙分頁） */
+    /* 右側抽屜（目錄 + 書籤） */
     #drawer {
       position: fixed;
       top: 52px; bottom: 0; right: 0;
-      width: min(330px, 85vw);
-      background: var(--bg);
+      width: min(330px, 86vw);
+      background: var(--panel-bg);
       border-left: 1px solid var(--border);
       z-index: 40;
       transform: translateX(100%);
@@ -265,7 +288,7 @@
     }
     .tab-btn {
       flex: 1;
-      text-align: center;
+      justify-content: center;
       padding: 6px 8px;
       font-weight: 600;
     }
@@ -291,7 +314,6 @@
       font-weight: 600;
     }
 
-    /* 書籤項目 */
     .bm-empty {
       padding: 32px 16px;
       text-align: center;
@@ -309,10 +331,7 @@
       cursor: pointer;
     }
     .bm-item:hover { background: var(--active-bg); }
-    .bm-info {
-      min-width: 0;
-      flex: 1;
-    }
+    .bm-info { min-width: 0; flex: 1; }
     .bm-chapter {
       font-size: 14px;
       font-weight: 600;
@@ -321,10 +340,7 @@
       white-space: nowrap;
       margin-bottom: 3px;
     }
-    .bm-meta {
-      font-size: 12px;
-      opacity: 0.68;
-    }
+    .bm-meta { font-size: 12px; opacity: 0.68; }
     .bm-del {
       padding: 4px 8px;
       font-size: 12px;
@@ -335,6 +351,89 @@
       opacity: 1;
       background: rgba(220, 38, 38, 0.15);
       color: #dc2626;
+    }
+
+    /* 彈出設定視窗（外觀字體 / Firebase 同步） */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.42);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      max-height: 86vh;
+      overflow-y: auto;
+      background: var(--panel-bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-head h2 { font-size: 16px; font-weight: 600; }
+
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.8;
+      margin-bottom: 6px;
+    }
+    .field-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .field input[type="text"],
+    .field input[type="url"],
+    .field select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    .field input:focus, .field select:focus {
+      border-color: var(--accent);
+    }
+    .hint {
+      font-size: 12px;
+      opacity: 0.68;
+      line-height: 1.5;
+      margin-top: 5px;
+    }
+    .seg-group {
+      display: flex;
+      gap: 6px;
+    }
+    .seg-group button {
+      flex: 1;
+      justify-content: center;
+      padding: 7px 8px;
     }
 
     /* 電腦版左右隱形翻頁區 */
@@ -360,8 +459,8 @@
       #book-title { display: none; }
       #btn-layout { display: none; }
       .nav-zone { display: none; }
-      #chapter-select { max-width: 34vw; min-width: 72px; font-size: 12px; }
-      button, .file-btn { padding: 6px 7px; font-size: 12px; }
+      #chapter-select { max-width: 42vw; min-width: 80px; font-size: 12px; }
+      button, .file-btn { padding: 6px 8px; font-size: 12px; }
       #viewer-container.single-page,
       #viewer-container.double-page { max-width: 100%; border: none; }
     }
@@ -371,7 +470,7 @@
 
   <header id="topbar">
     <div class="group group-left">
-      <label class="file-btn" for="file-input">📂</label>
+      <label class="file-btn" for="file-input" title="開啟本機 EPUB">📂</label>
       <input id="file-input" type="file" accept=".epub,application/epub+zip" />
       <span id="book-title">尚未載入書籍</span>
       <select id="chapter-select" aria-label="選擇章節" disabled>
@@ -381,11 +480,10 @@
 
     <div class="group">
       <button id="btn-layout" title="切換單頁或雙頁寬幅">單頁</button>
-      <button id="btn-font-dec" title="縮小字體">A-</button>
-      <button id="btn-font-inc" title="放大字體">A+</button>
-      <button id="btn-theme" title="切換底色">米白</button>
+      <button id="btn-appearance" title="字體與外觀設定">Aa</button>
       <button id="btn-add-bm" title="將目前頁面加入書籤">🔖</button>
-      <button id="btn-drawer" title="開啟目錄與書籤">目錄</button>
+      <button id="btn-sync" title="Firebase 跨裝置同步">☁️<span id="sync-dot" class="sync-dot"></span></button>
+      <button id="btn-drawer" title="目錄與書籤">目錄</button>
     </div>
   </header>
 
@@ -396,16 +494,14 @@
         <p>
           嚴格分頁、零行數重疊。<br />
           電腦按 <b>←</b> 下一頁、<b>→</b> 上一頁；手機往右滑或點左側下一頁、點中間開關選單。<br />
-          點頂部 <b>🔖</b> 可隨時記錄書籤，下次一鍵跳回閱讀頁面。
+          支援 <b>Aa</b> 匯入本機字體與 <b>☁️</b> Firebase 跨裝置同步進度及書籤。
         </p>
         <label class="big-btn" for="file-input">選擇本機 .epub 檔案</label>
       </div>
     </div>
-    <!-- 覆蓋整個閱讀區的透明觸控層 -->
     <div id="touch-overlay"></div>
   </main>
 
-  <!-- 電腦版左右翻頁熱區 -->
   <div id="zone-next" class="nav-zone" title="下一頁 (←)">‹</div>
   <div id="zone-prev" class="nav-zone" title="上一頁 (→)">›</div>
 
@@ -416,6 +512,7 @@
 
   <div id="toast"></div>
 
+  <!-- 右側抽屜：目錄 & 書籤 -->
   <aside id="drawer">
     <div id="drawer-header">
       <div class="drawer-tabs">
@@ -428,8 +525,108 @@
     <div id="bm-list" class="drawer-panel"></div>
   </aside>
 
+  <!-- 外觀與字體設定彈窗 -->
+  <div id="modal-appearance" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>外觀與字體設定</h2>
+        <button class="btn-close-modal" data-target="modal-appearance">✕</button>
+      </div>
+
+      <div class="field">
+        <label>字體大小：<span id="font-size-val">20</span> px</label>
+        <div class="seg-group">
+          <button id="btn-font-dec">A- 縮小</button>
+          <button id="btn-font-reset">預設 20</button>
+          <button id="btn-font-inc">A+ 放大</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>背景主題</label>
+        <div class="seg-group">
+          <button class="theme-opt" data-idx="0">米白護眼</button>
+          <button class="theme-opt" data-idx="1">純白</button>
+          <button class="theme-opt" data-idx="2">夜間深色</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>閱讀字體</label>
+        <select id="font-select">
+          <option value="noto-serif">思源宋體（雲端・經典排版）</option>
+          <option value="sys-serif">系統內建宋體 / 明體（最流暢）</option>
+          <option value="sys-sans">系統內建黑體（微軟正黑 / 蘋方）</option>
+          <option value="sys-kai">系統標楷體</option>
+          <option value="custom-file">本機匯入字體檔（離線不卡頓）</option>
+          <option value="custom-name">本機已安裝字體名稱</option>
+        </select>
+      </div>
+
+      <!-- 本機字體檔匯入區 -->
+      <div id="custom-file-box" class="field" style="display:none;">
+        <label>匯入本機字體檔（.ttf / .otf / .woff2）</label>
+        <div class="field-row">
+          <label class="file-btn primary" for="font-file-input">📁 選擇字體檔</label>
+          <input id="font-file-input" type="file" accept=".ttf,.otf,.woff,.woff2" />
+          <span id="custom-font-filename" style="font-size:12px;opacity:0.8;">尚未匯入</span>
+        </div>
+        <div class="hint">字體檔會存於瀏覽器本機，離線也能使用且翻頁完全不卡頓。</div>
+      </div>
+
+      <!-- 本機已安裝字體名稱區 -->
+      <div id="custom-name-box" class="field" style="display:none;">
+        <label>輸入或掃描裝置已安裝的字體名稱</label>
+        <div class="field-row" style="margin-bottom:6px;">
+          <input id="custom-font-name" type="text" placeholder="例如：Noto Serif TC、霞鶩文楷、源樣明體" style="flex:1;" />
+          <button id="btn-apply-font-name" class="primary">套用</button>
+        </div>
+        <div class="field-row">
+          <button id="btn-scan-fonts" style="width:100%;justify-content:center;">🔍 掃描電腦已安裝字體（Chrome / Edge）</button>
+        </div>
+        <select id="scanned-font-select" style="display:none;margin-top:6px;"></select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase 跨裝置同步設定彈窗 -->
+  <div id="modal-sync" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>☁️ Firebase 跨裝置同步</h2>
+        <button class="btn-close-modal" data-target="modal-sync">✕</button>
+      </div>
+
+      <div class="field">
+        <label>Firebase Realtime Database URL</label>
+        <input id="sync-db-url" type="url" placeholder="https://你的專案-default-rtdb.asia-southeast1.firebasedatabase.app" />
+        <div class="hint">到 Firebase Console → Realtime Database 複製頂部的資料庫網址貼上即可。</div>
+      </div>
+
+      <div class="field">
+        <label>個人同步代碼（手機與電腦填相同代碼即可同步）</label>
+        <input id="sync-user-id" type="text" placeholder="例如：my-secret-bookshelf-2026" />
+        <div class="hint">建議用只有自己知道的英數字串，用來區隔雲端資料夾。</div>
+      </div>
+
+      <div class="field">
+        <div class="field-row">
+          <button id="btn-save-sync" class="primary" style="flex:1;justify-content:center;">儲存並連線同步</button>
+          <button id="btn-manual-pull" style="flex:1;justify-content:center;">⬇️ 立即拉取雲端</button>
+        </div>
+        <div id="sync-status-text" class="hint" style="margin-top:8px;">狀態：尚未設定</div>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import 'https://cdn.jsdelivr.net/npm/foliate-js@1.0.1/view.js';
+
+    // === 可選：若想所有裝置免手動輸入，可直接填在這裡推上 GitHub ===
+    const DEFAULT_SYNC_CONFIG = {
+      dbUrl: '',   // 例如：'https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app'
+      syncId: '',  // 例如：'my-reader-001'
+    };
 
     const THEMES = [
       { id: 'sepia', name: '米白', bg: '#f6f1e7', fg: '#2b2623' },
@@ -441,7 +638,16 @@
       fontSize: Number(localStorage.getItem('epub_fontSize')) || 20,
       themeIdx: Number(localStorage.getItem('epub_themeIdx')) || 0,
       layout: localStorage.getItem('epub_layout') || 'single',
+      fontMode: localStorage.getItem('epub_fontMode') || 'noto-serif',
+      customFontName: localStorage.getItem('epub_customFontName') || '',
+      customFontBlobUrl: null,
+      customFontFileName: '',
+
+      dbUrl: localStorage.getItem('epub_sync_dbUrl') || DEFAULT_SYNC_CONFIG.dbUrl,
+      syncId: localStorage.getItem('epub_sync_id') || DEFAULT_SYNC_CONFIG.syncId,
+
       bookName: null,
+      bookId: null,
       bookKey: null,
       bmKey: null,
       currentCfi: null,
@@ -451,12 +657,15 @@
       view: null,
       lastFlipTime: 0,
       lastWidth: window.innerWidth,
+      syncPushTimer: null,
     };
 
+    // === DOM 元素 ===
     const container = document.getElementById('viewer-container');
     const touchOverlay = document.getElementById('touch-overlay');
     const welcome = document.getElementById('welcome');
     const fileInput = document.getElementById('file-input');
+    const fontFileInput = document.getElementById('font-file-input');
     const titleEl = document.getElementById('book-title');
     const chapterSelect = document.getElementById('chapter-select');
     const chapterEl = document.getElementById('chapter-name');
@@ -468,101 +677,248 @@
     const tabToc = document.getElementById('tab-toc');
     const tabBm = document.getElementById('tab-bm');
     const btnLayout = document.getElementById('btn-layout');
-    const btnTheme = document.getElementById('btn-theme');
     const toastEl = document.getElementById('toast');
+    const syncDot = document.getElementById('sync-dot');
+    const syncStatusText = document.getElementById('sync-status-text');
+
+    const modalAppearance = document.getElementById('modal-appearance');
+    const modalSync = document.getElementById('modal-sync');
+    const fontSizeVal = document.getElementById('font-size-val');
+    const fontSelect = document.getElementById('font-select');
+    const customFileBox = document.getElementById('custom-file-box');
+    const customNameBox = document.getElementById('custom-name-box');
+    const customFontFilenameEl = document.getElementById('custom-font-filename');
+    const customFontNameInput = document.getElementById('custom-font-name');
+    const scannedFontSelect = document.getElementById('scanned-font-select');
+    const syncDbUrlInput = document.getElementById('sync-db-url');
+    const syncUserIdInput = document.getElementById('sync-user-id');
 
     let toastTimer = null;
     function showToast(msg) {
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
     }
 
-    // === IndexedDB：記住最後一本書 ===
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function makeSafeBookId(name) {
+      // 移除 Firebase key 禁用的字元 . # $ [ ] /
+      return encodeURIComponent(name.replace(/[.#$\[\]\/]/g, '_'));
+    }
+
+    // === IndexedDB（v2：同時儲存最後一本書 + 本機匯入字體） ===
     const DB_NAME = 'MyVerticalEpubDB';
-    const STORE_NAME = 'books';
 
     function openDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        const req = indexedDB.open(DB_NAME, 2);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('books')) db.createObjectStore('books');
+          if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts');
+        };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
     }
 
-    async function saveLastBook(file) {
+    async function dbPut(store, key, value) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put({ name: file.name, blob: file }, 'lastBook');
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value, key);
         tx.oncomplete = resolve;
         tx.onerror = reject;
       });
     }
 
-    async function loadLastBook() {
+    async function dbGet(store, key) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get('lastBook');
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).get(key);
         req.onsuccess = () => resolve(req.result);
         req.onerror = reject;
       });
     }
 
-    // === 書籤存取與渲染 ===
-    function getBookmarks() {
-      if (!state.bmKey) return [];
+    // === 本機進度與書籤存取（含時間戳記供雲端比對） ===
+    function getLocalProgress() {
+      if (!state.bookKey) return null;
+      const raw = localStorage.getItem(state.bookKey);
+      if (!raw) return null;
       try {
-        return JSON.parse(localStorage.getItem(state.bmKey) || '[]');
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.cfi) return parsed;
       } catch {
-        return [];
+        // 相容舊版純字串 CFI
+        return { cfi: raw, updatedAt: 1 };
+      }
+      return null;
+    }
+
+    function saveLocalProgress(data) {
+      if (!state.bookKey) return;
+      localStorage.setItem(state.bookKey, JSON.stringify(data));
+    }
+
+    function getLocalBookmarkData() {
+      if (!state.bmKey) return { items: [], updatedAt: 0 };
+      const raw = localStorage.getItem(state.bmKey);
+      if (!raw) return { items: [], updatedAt: 0 };
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return { items: parsed, updatedAt: 1 }; // 相容舊版
+        return { items: parsed.items || [], updatedAt: parsed.updatedAt || 0 };
+      } catch {
+        return { items: [], updatedAt: 0 };
       }
     }
 
-    function saveBookmarks(list) {
+    function saveLocalBookmarkData(items, updatedAt = Date.now()) {
       if (!state.bmKey) return;
-      localStorage.setItem(state.bmKey, JSON.stringify(list));
+      localStorage.setItem(state.bmKey, JSON.stringify({ items, updatedAt }));
     }
 
+    // === Firebase Realtime Database 跨裝置同步 ===
+    function isSyncConfigured() {
+      return Boolean(state.dbUrl && state.syncId);
+    }
+
+    function getFirebaseBookEndpoint(subPath = '') {
+      const base = state.dbUrl.replace(/\/+$/, '');
+      const sid = encodeURIComponent(state.syncId.trim());
+      return `${base}/epub_sync/${sid}/${state.bookId}${subPath}.json`;
+    }
+
+    function setSyncIndicator(status, text) {
+      syncDot.className = 'sync-dot' + (status ? ` ${status}` : '');
+      if (text) syncStatusText.textContent = `狀態：${text}`;
+    }
+
+    async function pushProgressToCloud(progressData) {
+      if (!isSyncConfigured() || !state.bookId) return;
+      try {
+        setSyncIndicator('busy', '同步進度中...');
+        const res = await fetch(getFirebaseBookEndpoint('/progress'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(progressData),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setSyncIndicator('ok', `已同步（${new Date().toLocaleTimeString()}）`);
+      } catch (err) {
+        setSyncIndicator('err', `同步失敗（請檢查網址或資料庫權限規則）`);
+      }
+    }
+
+    async function pushBookmarksToCloud(bmData) {
+      if (!isSyncConfigured() || !state.bookId) return;
+      try {
+        setSyncIndicator('busy', '同步書籤中...');
+        const res = await fetch(getFirebaseBookEndpoint('/bookmarks'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bmData),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setSyncIndicator('ok', `書籤已同步（${new Date().toLocaleTimeString()}）`);
+      } catch {
+        setSyncIndicator('err', '書籤同步失敗');
+      }
+    }
+
+    async function syncWithCloud(manual = false) {
+      if (!isSyncConfigured() || !state.bookId) {
+        if (manual) showToast('請先填入 Firebase 網址與同步代碼');
+        return;
+      }
+      try {
+        setSyncIndicator('busy', '檢查雲端資料...');
+        const res = await fetch(getFirebaseBookEndpoint());
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const cloud = (await res.json()) || {};
+
+        let jumped = false;
+
+        // 1. 比對閱讀進度
+        const localProg = getLocalProgress();
+        const cloudProg = cloud.progress;
+        if (cloudProg?.cfi && (!localProg || (cloudProg.updatedAt || 0) > (localProg.updatedAt || 0))) {
+          saveLocalProgress(cloudProg);
+          if (state.view && cloudProg.cfi !== state.currentCfi) {
+            state.currentCfi = cloudProg.cfi;
+            await state.view.goTo(cloudProg.cfi);
+            jumped = true;
+          }
+        } else if (localProg?.cfi && (!cloudProg || (localProg.updatedAt || 0) > (cloudProg.updatedAt || 0))) {
+          await pushProgressToCloud(localProg);
+        }
+
+        // 2. 比對書籤
+        const localBm = getLocalBookmarkData();
+        const cloudBm = cloud.bookmarks;
+        if (cloudBm && (cloudBm.updatedAt || 0) > (localBm.updatedAt || 0)) {
+          saveLocalBookmarkData(cloudBm.items || [], cloudBm.updatedAt);
+          renderBookmarks();
+        } else if (localBm.updatedAt > (cloudBm?.updatedAt || 0)) {
+          await pushBookmarksToCloud(localBm);
+        }
+
+        setSyncIndicator('ok', `已同步（${new Date().toLocaleTimeString()}）`);
+        if (jumped) showToast('☁️ 已同步至其他裝置的最新進度');
+        else if (manual) showToast('☁️ 已是最新進度與書籤');
+      } catch (err) {
+        setSyncIndicator('err', '連線失敗，請確認 Database URL 與讀寫權限');
+        if (manual) showToast('雲端連線失敗，請檢查設定');
+      }
+    }
+
+    // === 書籤操作 ===
     function addCurrentBookmark() {
       if (!state.view || !state.currentCfi) {
         showToast('請先開啟一本書');
         return;
       }
-      const list = getBookmarks();
-      // 避免重複存同一頁
-      if (list.some(b => b.cfi === state.currentCfi)) {
+      const { items } = getLocalBookmarkData();
+      if (items.some(b => b.cfi === state.currentCfi)) {
         showToast('這一頁已經加入書籤囉');
         return;
       }
       const now = new Date();
       const timeStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-      list.unshift({
+      items.unshift({
         id: Date.now(),
         cfi: state.currentCfi,
         chapter: state.currentChapter || state.bookName || '閱讀位置',
         pageText: state.currentPageText || `${state.currentPct}%`,
         time: timeStr,
       });
-      saveBookmarks(list);
+
+      const ts = Date.now();
+      saveLocalBookmarkData(items, ts);
       renderBookmarks();
       showToast('🔖 已加入書籤');
+      pushBookmarksToCloud({ items, updatedAt: ts });
     }
 
     function renderBookmarks() {
-      const list = getBookmarks();
+      const { items } = getLocalBookmarkData();
       bmList.innerHTML = '';
 
-      if (!list.length) {
-        bmList.innerHTML = '<div class="bm-empty">目前還沒有書籤。<br />點選上方 <b>🔖</b> 按鈕即可記錄目前頁面，下次直接跳回這裡！</div>';
+      if (!items.length) {
+        bmList.innerHTML = '<div class="bm-empty">目前還沒有書籤。<br />點選上方 <b>🔖</b> 按鈕即可記錄目前頁面，並自動同步到其他裝置。</div>';
         return;
       }
 
-      for (const bm of list) {
+      for (const bm of items) {
         const row = document.createElement('div');
         row.className = 'bm-item';
 
@@ -584,21 +940,17 @@
         delBtn.title = '刪除書籤';
         delBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const updated = getBookmarks().filter(x => x.id !== bm.id);
-          saveBookmarks(updated);
+          const updated = getLocalBookmarkData().items.filter(x => x.id !== bm.id);
+          const ts = Date.now();
+          saveLocalBookmarkData(updated, ts);
           renderBookmarks();
+          pushBookmarksToCloud({ items: updated, updatedAt: ts });
         });
 
         row.appendChild(info);
         row.appendChild(delBtn);
         bmList.appendChild(row);
       }
-    }
-
-    function escapeHTML(str) {
-      return String(str || '').replace(/[&<>"']/g, s => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[s]));
     }
 
     // === 鎖定 foliate-paginator 底層原生上下捲動 ===
@@ -613,10 +965,42 @@
       }
     }
 
-    // === 書籍內部 CSS（使用系統內建字體，移除耗資源的雲端字體，徹底消除卡頓） ===
+    // === 產生字體 CSS（支援思源宋體、系統字體、本機匯入檔、本機已安裝字體） ===
+    function getFontCSSBlock() {
+      let extraRule = '';
+      let family = '"Songti TC", "Hiragino Mincho ProN", "PMingLiU", serif';
+
+      if (state.fontMode === 'noto-serif') {
+        extraRule = `@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600&display=swap');`;
+        family = '"Noto Serif TC", "Songti TC", "PMingLiU", serif';
+      } else if (state.fontMode === 'sys-serif') {
+        family = '"Songti TC", "Hiragino Mincho ProN", "Noto Serif CJK TC", "PMingLiU", serif';
+      } else if (state.fontMode === 'sys-sans') {
+        family = '"PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif';
+      } else if (state.fontMode === 'sys-kai') {
+        family = '"BiauKai", "DFKai-SB", "Kaiti TC", "TW-Kai", serif';
+      } else if (state.fontMode === 'custom-file' && state.customFontBlobUrl) {
+        extraRule = `
+          @font-face {
+            font-family: "UserLocalFont";
+            src: url("${state.customFontBlobUrl}");
+            font-display: swap;
+          }
+        `;
+        family = '"UserLocalFont", "Songti TC", "PMingLiU", serif';
+      } else if (state.fontMode === 'custom-name' && state.customFontName.trim()) {
+        const safeName = state.customFontName.trim().replace(/"/g, '');
+        family = `"${safeName}", "Songti TC", "PMingLiU", serif`;
+      }
+
+      return { extraRule, family };
+    }
+
     function buildBookCSS() {
       const t = THEMES[state.themeIdx];
+      const { extraRule, family } = getFontCSSBlock();
       return `
+        ${extraRule}
         @namespace epub "http://www.idpf.org/2007/ops";
         html, body {
           writing-mode: vertical-rl !important;
@@ -625,7 +1009,7 @@
           -webkit-text-orientation: mixed !important;
           touch-action: none !important;
           overscroll-behavior: none !important;
-          font-family: "Songti TC", "Hiragino Mincho ProN", "Noto Serif CJK TC", "PMingLiU", "PingFang TC", serif !important;
+          font-family: ${family} !important;
           font-size: ${state.fontSize}px !important;
           line-height: 1.9 !important;
           letter-spacing: 0.04em !important;
@@ -634,6 +1018,7 @@
         }
         p, div, span, li, blockquote, h1, h2, h3, h4, h5, h6 {
           text-orientation: mixed !important;
+          font-family: inherit !important;
         }
         p {
           text-align: justify;
@@ -651,7 +1036,16 @@
     function applyUI() {
       const t = THEMES[state.themeIdx];
       document.body.dataset.theme = t.id;
-      btnTheme.textContent = t.name;
+      fontSizeVal.textContent = state.fontSize;
+
+      document.querySelectorAll('.theme-opt').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.idx) === state.themeIdx);
+      });
+
+      fontSelect.value = state.fontMode;
+      customFileBox.style.display = state.fontMode === 'custom-file' ? 'block' : 'none';
+      customNameBox.style.display = state.fontMode === 'custom-name' ? 'block' : 'none';
+      customFontNameInput.value = state.customFontName;
 
       const isDouble = state.layout === 'double';
       btnLayout.textContent = isDouble ? '雙頁寬幅' : '單頁';
@@ -674,9 +1068,11 @@
       localStorage.setItem('epub_fontSize', state.fontSize);
       localStorage.setItem('epub_themeIdx', state.themeIdx);
       localStorage.setItem('epub_layout', state.layout);
+      localStorage.setItem('epub_fontMode', state.fontMode);
+      localStorage.setItem('epub_customFontName', state.customFontName);
     }
 
-    // === 翻頁控制（含短暫冷卻防連跳） ===
+    // === 翻頁控制 ===
     function nextPage() {
       const now = Date.now();
       if (now - state.lastFlipTime < 120) return;
@@ -693,7 +1089,8 @@
 
     function handleKeydown(e) {
       if (!state.view) return;
-      if (document.activeElement === chapterSelect) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
       if (e.key === 'ArrowLeft' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
@@ -703,6 +1100,8 @@
         prevPage();
       } else if (e.key === 'Escape') {
         drawer.classList.remove('open');
+        modalAppearance.classList.remove('open');
+        modalSync.classList.remove('open');
       }
     }
     window.addEventListener('keydown', handleKeydown);
@@ -721,7 +1120,7 @@
       }
     }
 
-    // === 全畫面透明觸控層手勢（手機左右滑動 100% 靈敏） ===
+    // === 全畫面透明觸控層手勢 ===
     let touchStartX = 0;
     let touchStartY = 0;
     let touchStartTime = 0;
@@ -736,9 +1135,7 @@
     }, { passive: true });
 
     touchOverlay.addEventListener('touchmove', (e) => {
-      if (isTouching && e.touches.length === 1) {
-        e.preventDefault(); // 徹底阻止手機瀏覽器原生上下捲動
-      }
+      if (isTouching && e.touches.length === 1) e.preventDefault();
     }, { passive: false });
 
     touchOverlay.addEventListener('touchend', (e) => {
@@ -749,14 +1146,12 @@
       const dy = e.changedTouches[0].clientY - touchStartY;
       const dt = Date.now() - touchStartTime;
 
-      // 水平左右滑動翻頁（往右滑 = 下一頁，往左滑 = 上一頁）
       if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
         if (dx > 0) nextPage();
         else prevPage();
         return;
       }
 
-      // 輕點分區（左 35% 下一頁，右 35% 上一頁，中間開關工具列）
       if (Math.abs(dx) < 15 && Math.abs(dy) < 15 && dt < 350) {
         const ratio = e.changedTouches[0].clientX / window.innerWidth;
         if (ratio < 0.35) nextPage();
@@ -765,13 +1160,9 @@
       }
     }, { passive: true });
 
-    touchOverlay.addEventListener('touchcancel', () => {
-      isTouching = false;
-    });
+    touchOverlay.addEventListener('touchcancel', () => { isTouching = false; });
 
-    // 電腦版點擊透明層也可翻頁
     touchOverlay.addEventListener('click', (e) => {
-      // 避免觸控裝置重複觸發 click
       if (Date.now() - touchStartTime < 450) return;
       const ratio = e.clientX / window.innerWidth;
       if (ratio < 0.28) nextPage();
@@ -783,7 +1174,7 @@
       document.body.classList.toggle('immersive');
     }
 
-    // === 抽屜分頁切換 ===
+    // === 抽屜分頁 ===
     function openDrawerTab(tab) {
       const isToc = tab === 'toc';
       tabToc.classList.toggle('active', isToc);
@@ -792,11 +1183,10 @@
       bmList.classList.toggle('active', !isToc);
       if (!isToc) renderBookmarks();
     }
-
     tabToc.addEventListener('click', () => openDrawerTab('toc'));
     tabBm.addEventListener('click', () => openDrawerTab('bm'));
 
-    // === 渲染章節下拉選單與側欄目錄 ===
+    // === 渲染章節 ===
     function populateChapters(items) {
       tocList.innerHTML = '';
       chapterSelect.innerHTML = '';
@@ -845,10 +1235,8 @@
     function syncActiveChapter(tocItem) {
       const href = tocItem?.href;
       if (!href) return;
-
       const hasExact = Array.from(chapterSelect.options).some(o => o.value === href);
       if (hasExact) chapterSelect.value = href;
-
       tocList.querySelectorAll('.toc-item').forEach((el) => {
         el.classList.toggle('current', el.dataset.href === href);
       });
@@ -864,8 +1252,11 @@
       container.appendChild(view);
       state.view = view;
       state.bookName = bookName;
+      state.bookId = makeSafeBookId(bookName);
       state.bookKey = `epub_cfi_${bookName}`;
       state.bmKey = `epub_bookmarks_${bookName}`;
+
+      let isInitializing = true;
 
       view.addEventListener('load', (e) => {
         lockPaginatorTouchScroll();
@@ -875,22 +1266,33 @@
 
       view.addEventListener('relocate', (e) => {
         const { cfi, fraction, tocItem, location } = e.detail;
-        if (cfi) {
-          state.currentCfi = cfi;
-          localStorage.setItem(state.bookKey, cfi);
-        }
         state.currentChapter = tocItem?.label?.trim() || bookName;
         chapterEl.textContent = state.currentChapter;
         syncActiveChapter(tocItem);
 
         const pct = Math.round((fraction || 0) * 100);
         state.currentPct = pct;
-        if (location?.total) {
-          state.currentPageText = `第 ${location.current + 1} / ${location.total} 頁（${pct}%）`;
-          progressEl.textContent = state.currentPageText;
-        } else {
-          state.currentPageText = `${pct}%`;
-          progressEl.textContent = state.currentPageText;
+        state.currentPageText = location?.total
+          ? `第 ${location.current + 1} / ${location.total} 頁（${pct}%）`
+          : `${pct}%`;
+        progressEl.textContent = state.currentPageText;
+
+        if (cfi) {
+          state.currentCfi = cfi;
+          if (!isInitializing) {
+            const prog = {
+              cfi,
+              chapter: state.currentChapter,
+              pageText: state.currentPageText,
+              pct,
+              updatedAt: Date.now(),
+            };
+            saveLocalProgress(prog);
+
+            // 防抖 1.5 秒後推送進度到 Firebase
+            clearTimeout(state.syncPushTimer);
+            state.syncPushTimer = setTimeout(() => pushProgressToCloud(prog), 1500);
+          }
         }
       });
 
@@ -901,16 +1303,22 @@
       populateChapters(view.book?.toc);
       renderBookmarks();
 
-      const savedCfi = localStorage.getItem(state.bookKey);
-      await view.init({ lastLocation: savedCfi || undefined });
+      const localProg = getLocalProgress();
+      await view.init({ lastLocation: localProg?.cfi || undefined });
       lockPaginatorTouchScroll();
+      isInitializing = false;
+
+      // 開書完成後自動與 Firebase 比對最新進度與書籤
+      if (isSyncConfigured()) {
+        syncWithCloud(false);
+      }
     }
 
     // === 事件監聽 ===
     fileInput.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      await saveLastBook(file);
+      await dbPut('books', 'lastBook', { name: file.name, blob: file });
       await openBook(file, file.name);
       fileInput.value = '';
     });
@@ -926,6 +1334,11 @@
       applyUI();
     });
 
+    // 外觀與字體彈窗事件
+    document.getElementById('btn-appearance').addEventListener('click', () => {
+      modalAppearance.classList.add('open');
+    });
+
     document.getElementById('btn-font-inc').addEventListener('click', () => {
       state.fontSize = Math.min(34, state.fontSize + 2);
       applyUI();
@@ -936,9 +1349,110 @@
       applyUI();
     });
 
-    btnTheme.addEventListener('click', () => {
-      state.themeIdx = (state.themeIdx + 1) % THEMES.length;
+    document.getElementById('btn-font-reset').addEventListener('click', () => {
+      state.fontSize = 20;
       applyUI();
+    });
+
+    document.querySelectorAll('.theme-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.themeIdx = Number(btn.dataset.idx);
+        applyUI();
+      });
+    });
+
+    fontSelect.addEventListener('change', () => {
+      state.fontMode = fontSelect.value;
+      applyUI();
+    });
+
+    fontFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      await dbPut('fonts', 'customFont', { name: file.name, blob: file });
+      if (state.customFontBlobUrl) URL.revokeObjectURL(state.customFontBlobUrl);
+      state.customFontBlobUrl = URL.createObjectURL(file);
+      state.customFontFileName = file.name;
+      customFontFilenameEl.textContent = `已載入：${file.name}`;
+      state.fontMode = 'custom-file';
+      applyUI();
+      showToast(`已套用本機字體：${file.name}`);
+      fontFileInput.value = '';
+    });
+
+    document.getElementById('btn-apply-font-name').addEventListener('click', () => {
+      state.customFontName = customFontNameInput.value.trim();
+      state.fontMode = 'custom-name';
+      applyUI();
+      showToast(state.customFontName ? `已套用字體：${state.customFontName}` : '已套用預設字體');
+    });
+
+    document.getElementById('btn-scan-fonts').addEventListener('click', async () => {
+      if (!('queryLocalFonts' in window)) {
+        showToast('此瀏覽器不支援自動掃描，請直接輸入名稱或匯入字體檔');
+        return;
+      }
+      try {
+        const fonts = await window.queryLocalFonts();
+        const families = [...new Set(fonts.map(f => f.family))].sort();
+        scannedFontSelect.innerHTML = '<option value="">-- 請選擇掃描到的字體 --</option>';
+        for (const fam of families) {
+          const opt = document.createElement('option');
+          opt.value = fam;
+          opt.textContent = fam;
+          scannedFontSelect.appendChild(opt);
+        }
+        scannedFontSelect.style.display = 'block';
+        showToast(`掃描到 ${families.length} 種本機字體`);
+      } catch {
+        showToast('未取得字體讀取權限，可改用手動輸入或匯入字體檔');
+      }
+    });
+
+    scannedFontSelect.addEventListener('change', () => {
+      if (!scannedFontSelect.value) return;
+      customFontNameInput.value = scannedFontSelect.value;
+      state.customFontName = scannedFontSelect.value;
+      state.fontMode = 'custom-name';
+      applyUI();
+      showToast(`已套用：${state.customFontName}`);
+    });
+
+    // Firebase 同步彈窗事件
+    document.getElementById('btn-sync').addEventListener('click', () => {
+      syncDbUrlInput.value = state.dbUrl;
+      syncUserIdInput.value = state.syncId;
+      modalSync.classList.add('open');
+    });
+
+    document.getElementById('btn-save-sync').addEventListener('click', () => {
+      const url = syncDbUrlInput.value.trim().replace(/\/+$/, '');
+      const sid = syncUserIdInput.value.trim();
+      if (!url || !sid) {
+        showToast('請填寫 Database URL 與同步代碼');
+        return;
+      }
+      state.dbUrl = url;
+      state.syncId = sid;
+      localStorage.setItem('epub_sync_dbUrl', url);
+      localStorage.setItem('epub_sync_id', sid);
+      syncWithCloud(true);
+    });
+
+    document.getElementById('btn-manual-pull').addEventListener('click', () => {
+      syncWithCloud(true);
+    });
+
+    // 關閉彈窗（點 ✕ 或點背景遮罩）
+    document.querySelectorAll('.btn-close-modal').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.target).classList.remove('open');
+      });
+    });
+    [modalAppearance, modalSync].forEach((m) => {
+      m.addEventListener('click', (e) => {
+        if (e.target === m) m.classList.remove('open');
+      });
     });
 
     document.getElementById('btn-add-bm').addEventListener('click', addCurrentBookmark);
@@ -947,7 +1461,14 @@
     document.getElementById('zone-next').addEventListener('click', nextPage);
     document.getElementById('zone-prev').addEventListener('click', prevPage);
 
-    // 防抖 resize：只有寬度真的改變才重排，避免手機網址列縮放造成卡頓
+    // 切回分頁時自動檢查另一台裝置是否有新進度
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && isSyncConfigured() && state.bookId) {
+        syncWithCloud(false);
+      }
+    });
+
+    // 防抖 resize
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       if (Math.abs(window.innerWidth - state.lastWidth) < 10) return;
@@ -958,14 +1479,33 @@
       }, 250);
     });
 
-    // === 初始化 ===
-    applyUI();
-    loadLastBook().then((saved) => {
-      if (saved?.blob) {
-        const file = new File([saved.blob], saved.name, { type: 'application/epub+zip' });
-        openBook(file, saved.name).catch(() => {});
+    // === 初始化：先載入本機字體，再載入最後一本書 ===
+    async function initApp() {
+      if (isSyncConfigured()) {
+        setSyncIndicator('ok', '已設定，待開啟書籍同步');
       }
-    });
+
+      try {
+        const savedFont = await dbGet('fonts', 'customFont');
+        if (savedFont?.blob) {
+          state.customFontBlobUrl = URL.createObjectURL(savedFont.blob);
+          state.customFontFileName = savedFont.name;
+          customFontFilenameEl.textContent = `已載入：${savedFont.name}`;
+        }
+      } catch {}
+
+      applyUI();
+
+      try {
+        const savedBook = await dbGet('books', 'lastBook');
+        if (savedBook?.blob) {
+          const file = new File([savedBook.blob], savedBook.name, { type: 'application/epub+zip' });
+          await openBook(file, savedBook.name);
+        }
+      } catch {}
+    }
+
+    initApp();
   </script>
 </body>
 </html>
