@@ -413,10 +413,7 @@
       border-color: var(--accent);
       background: var(--active-bg);
     }
-    .book-card-info {
-      min-width: 0;
-      flex: 1;
-    }
+    .book-card-info { min-width: 0; flex: 1; }
     .book-card-title {
       font-size: 14px;
       font-weight: 600;
@@ -615,6 +612,14 @@
       </div>
 
       <div class="field">
+        <label>英文與數字方向</label>
+        <div class="seg-group">
+          <button class="orient-opt" data-val="upright">直立正放（帽T、G 不倒）</button>
+          <button class="orient-opt" data-val="mixed">橫倒排列（傳統直排）</button>
+        </div>
+      </div>
+
+      <div class="field">
         <label>背景主題</label>
         <div class="seg-group">
           <button class="theme-opt" data-idx="0">米白護眼</button>
@@ -708,6 +713,7 @@
       fontSize: Number(localStorage.getItem('epub_fontSize')) || 20,
       themeIdx: Number(localStorage.getItem('epub_themeIdx')) || 0,
       layout: localStorage.getItem('epub_layout') || 'single',
+      textOrientation: localStorage.getItem('epub_textOrientation') || 'upright', // 'upright' | 'mixed'
       fontMode: localStorage.getItem('epub_fontMode') || 'noto-serif',
       customFontName: localStorage.getItem('epub_customFontName') || '',
       customFontBlobUrl: null,
@@ -795,7 +801,7 @@
       return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
     }
 
-    // === IndexedDB（v3：books 存檔案本體、book_meta 存書櫃清單、fonts 存自訂字體） ===
+    // === IndexedDB ===
     const DB_NAME = 'MyVerticalEpubDB';
 
     function openDB() {
@@ -852,7 +858,7 @@
       });
     }
 
-    // === 本機進度與書籤存取（依書名各自獨立） ===
+    // === 本機進度與書籤存取 ===
     function getLocalProgressByName(bookName) {
       const raw = localStorage.getItem(`epub_cfi_${bookName}`);
       if (!raw) return null;
@@ -1213,14 +1219,15 @@
     function buildBookCSS() {
       const t = THEMES[state.themeIdx];
       const { extraRule, family } = getFontCSSBlock();
+      const orient = state.textOrientation === 'mixed' ? 'mixed' : 'upright';
       return `
         ${extraRule}
         @namespace epub "http://www.idpf.org/2007/ops";
         html, body {
           writing-mode: vertical-rl !important;
           -webkit-writing-mode: vertical-rl !important;
-          text-orientation: mixed !important;
-          -webkit-text-orientation: mixed !important;
+          text-orientation: ${orient} !important;
+          -webkit-text-orientation: ${orient} !important;
           touch-action: none !important;
           overscroll-behavior: none !important;
           font-family: ${family} !important;
@@ -1230,8 +1237,9 @@
           background-color: ${t.bg} !important;
           color: ${t.fg} !important;
         }
-        p, div, span, li, blockquote, h1, h2, h3, h4, h5, h6 {
-          text-orientation: mixed !important;
+        p, div, span, li, blockquote, h1, h2, h3, h4, h5, h6, a, em, strong {
+          text-orientation: ${orient} !important;
+          -webkit-text-orientation: ${orient} !important;
           font-family: inherit !important;
         }
         p {
@@ -1254,6 +1262,10 @@
 
       document.querySelectorAll('.theme-opt').forEach((btn) => {
         btn.classList.toggle('active', Number(btn.dataset.idx) === state.themeIdx);
+      });
+
+      document.querySelectorAll('.orient-opt').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.val === state.textOrientation);
       });
 
       fontSelect.value = state.fontMode;
@@ -1282,6 +1294,7 @@
       localStorage.setItem('epub_fontSize', state.fontSize);
       localStorage.setItem('epub_themeIdx', state.themeIdx);
       localStorage.setItem('epub_layout', state.layout);
+      localStorage.setItem('epub_textOrientation', state.textOrientation);
       localStorage.setItem('epub_fontMode', state.fontMode);
       localStorage.setItem('epub_customFontName', state.customFontName);
     }
@@ -1321,15 +1334,16 @@
     }
     window.addEventListener('keydown', handleKeydown);
 
+    // 統一將破折號轉為直排專用字元 ︱ (U+FE31)，確保在 upright 與 mixed 模式皆為直向
     function fixVerticalPunctuation(doc) {
       if (!doc?.body) return;
       const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
-        if (/[─━]|－－/.test(node.nodeValue)) {
+        if (/[─━—]|－－/.test(node.nodeValue)) {
           node.nodeValue = node.nodeValue
-            .replace(/[─━]/g, '—')
-            .replace(/－{2,}/g, (m) => '—'.repeat(m.length));
+            .replace(/[─━—]/g, '︱')
+            .replace(/－{2,}/g, (m) => '︱'.repeat(m.length));
         }
       }
     }
@@ -1518,7 +1532,6 @@
       populateChapters(view.book?.toc);
       renderBookmarks();
 
-      // 更新書櫃裡的正式書名與最後閱讀時間
       const meta = await dbGet('book_meta', bookId);
       if (meta) {
         meta.title = parsedTitle;
@@ -1536,7 +1549,7 @@
       }
     }
 
-    // === 事件監聽：支援一次匯入多本 EPUB ===
+    // === 事件監聽 ===
     fileInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
@@ -1550,12 +1563,10 @@
       fileInput.value = '';
 
       if (imported.length === 1) {
-        // 單本匯入直接開啟閱讀
         modalBookshelf.classList.remove('open');
         await openBook(imported[0].file, imported[0].file.name, imported[0].meta.id);
         showToast(`已匯入並開啟：${imported[0].meta.title}`);
       } else {
-        // 多本同時匯入：若目前沒開書則開第一本，並顯示書櫃清單讓使用者自由挑選
         if (!state.view) {
           await openBook(imported[0].file, imported[0].file.name, imported[0].meta.id);
         }
@@ -1565,7 +1576,6 @@
       }
     });
 
-    // 開啟書櫃
     document.getElementById('btn-bookshelf').addEventListener('click', async () => {
       await renderBookshelf();
       modalBookshelf.classList.add('open');
@@ -1605,6 +1615,13 @@
     document.querySelectorAll('.theme-opt').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.themeIdx = Number(btn.dataset.idx);
+        applyUI();
+      });
+    });
+
+    document.querySelectorAll('.orient-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.textOrientation = btn.dataset.val;
         applyUI();
       });
     });
@@ -1725,7 +1742,7 @@
       }, 250);
     });
 
-    // === 初始化（含舊版 lastBook 自動遷移至書櫃） ===
+    // === 初始化 ===
     async function initApp() {
       if (isSyncConfigured()) {
         setSyncIndicator('ok', '已設定，待開啟書籍同步');
@@ -1743,7 +1760,6 @@
       applyUI();
 
       try {
-        // 相容舊版：若書櫃為空但有舊版 lastBook，自動遷移進書櫃
         let metas = await dbGetAll('book_meta');
         if (!metas.length) {
           const legacy = await dbGet('books', 'lastBook');
